@@ -1,0 +1,12 @@
+(* Test executable basis: the rsa library (which pulls in the vendored
+ * sml-asn1 / sml-pem / sml-bigint / sml-codec) plus the harness, the official
+ * vectors, the OpenSSL key fixtures, and the runner. *)
+$(SML_LIB)/basis/basis.mlb
+../src/rsa.mlb
+harness.sml
+vectors.sml
+fixtures.sml
+support.sml
+test_rsa.sml
+entry.sml
+main.sml

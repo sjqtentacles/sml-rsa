@@ -1,0 +1,25 @@
+(* MLB for the sml-rsa library.
+ *
+ * The dependency DAG has two diamonds: sml-rsa needs BigInt (also used by
+ * sml-asn1) and the SHA hashes from sml-codec (also used by sml-pem).  To pull
+ * every structure in exactly once we include each shared dep along a SINGLE
+ * path:
+ *   - sml-asn1's sources.mlb transitively includes sml-bigint;
+ *   - sml-pem's  sources.mlb transitively includes the whole sml-codec
+ *     (Base16/Base64 + SHA-1/256/512), which is everything sml-rsa needs.
+ * Nothing re-includes BigInt or the codec, so there are no duplicate structure
+ * definitions.
+ *
+ * Brought in WITHOUT a `local` wrapper so consumers (tests, examples, and a
+ * future sml-x509) can use the vendored Asn1 / Pem / BigInt / Sha* structures
+ * alongside Rsa. *)
+$(SML_LIB)/basis/basis.mlb
+
+(* asn1 -> bigint : the only path that includes BigInt *)
+../lib/github.com/sjqtentacles/sml-asn1/sources.mlb
+
+(* pem -> codec : the only path that includes Sha1/Sha256/Sha512 + Base64 *)
+../lib/github.com/sjqtentacles/sml-pem/sources.mlb
+
+rsa.sig
+rsa.sml

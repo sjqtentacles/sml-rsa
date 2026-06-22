@@ -1,0 +1,7 @@
+(* Demo basis: the rsa library (which pulls in the vendored sml-asn1 / sml-pem
+ * / sml-bigint / sml-codec, so Sha256 and BigInt are in scope too). *)
+$(SML_LIB)/basis/basis.mlb
+
+../src/rsa.mlb
+
+demo.sml

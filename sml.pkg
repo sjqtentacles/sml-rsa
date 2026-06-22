@@ -1,0 +1,8 @@
+package github.com/sjqtentacles/sml-rsa
+
+require {
+  github.com/sjqtentacles/sml-bigint
+  github.com/sjqtentacles/sml-codec
+  github.com/sjqtentacles/sml-asn1
+  github.com/sjqtentacles/sml-pem
+}
