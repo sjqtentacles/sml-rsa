@@ -1,5 +1,7 @@
 # sml-rsa
 
+[![CI](https://github.com/sjqtentacles/sml-rsa/actions/workflows/ci.yml/badge.svg)](https://github.com/sjqtentacles/sml-rsa/actions/workflows/ci.yml)
+
 Pure Standard ML **RSA**: key generation, the PKCS#1 padding schemes
 (PKCS#1 v1.5 signatures & encryption, OAEP, PSS) and DER/PEM key
 import/export — anchored on the official RFC 8017 / PKCS#1 v2.1 test vectors,
