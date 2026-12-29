@@ -55,7 +55,8 @@ sig
      low bit, then stepping by 2 through BigInt Miller-Rabin candidates -- so a
      single deterministic [randomBytes] makes the whole search reproducible.
      [e] must be odd, > 1, and coprime to (p-1)(q-1) (65537 is the usual
-     choice). *)
+     choice).  Raises [RSA] if 16 draws in a row for the second prime lead to the
+     first one again, as when [randomBytes] returns the same bytes each call. *)
   val generate : { bits : int, e : BigInt.int, randomBytes : int -> string }
                  -> keypair
 

@@ -155,8 +155,17 @@ struct
         , p = #p keyB_priv, q = #q keyB_priv
         , dp = #dp keyB_priv, dq = #dq keyB_priv, qinv = #qinv keyB_priv }
       val e = bigFromHex "010001"
+      (* the same bytes for three calls, then others *)
+      val draws = ref 0
+      fun stutter n =
+        (draws := !draws + 1; constBytes (if !draws < 4 then 1 else 0x35) n)
       val { pub, priv } =
-        Rsa.generate { bits = 512, e = e, randomBytes = constBytes 1 }
+        Rsa.generate { bits = 512, e = e, randomBytes = stutter }
+      (* keyB with one field damaged *)
+      val { n, e = _, d, p, q, dp, dq, qinv } = keyB_priv
+      fun damaged (p, dp) : Rsa.privkey =
+        { n = n, e = e, d = d, p = p, q = q, dp = dp, dq = dq, qinv = qinv }
+      fun signWith k = Rsa.sign { priv = k, hash = Rsa.SHA256, msg = "m" }
       val sgn = Rsa.sign { priv = priv, hash = Rsa.SHA256, msg = "m" }
       (* fifteen all-zero chunks, then usable bytes *)
       val calls = ref 0
@@ -177,14 +186,20 @@ struct
         (not (Rsa.verifyPss { pub = neg, hash = Rsa.SHA256, saltLen = 0, msg = "", sgn = "" }));
       check "modulusBytes raises for n = -1" (raisesRsa (fn () => Rsa.modulusBytes neg));
       section "constant randomBytes";
-      check "generate finds two distinct primes" (not (eqBig (#p priv, #q priv)));
+      check "generate with constant bytes raises RSA"
+        (raisesRsa (fn () => Rsa.generate { bits = 512, e = e, randomBytes = constBytes 1 }));
+      check "generate draws again after a repeat"
+        (!draws = 4 andalso not (eqBig (#p priv, #q priv)));
       checkInt "generated modulus is 512 bits" (64, Rsa.modulusBytes pub);
       check "generated key signs and verifies"
         (Rsa.verify { pub = pub, hash = Rsa.SHA256, msg = "m", sgn = sgn });
       check "encrypt with only zero bytes raises RSA"
         (raisesRsa (fn () => Rsa.encrypt { pub = keyA_pub, msg = "x", randomBytes = constBytes 0 }));
       checkString "encrypt survives 15 all-zero chunks"
-        ("x", Rsa.decrypt { priv = keyA_priv, ct = ct })
+        ("x", Rsa.decrypt { priv = keyA_priv, ct = ct });
+      section "malformed private key";
+      check "p = 0 raises RSA" (raisesRsa (fn () => signWith (damaged (B.fromInt 0, dp))));
+      check "dp = -1 raises RSA" (raisesRsa (fn () => signWith (damaged (p, B.fromInt ~1))))
     end
 
   fun run () =

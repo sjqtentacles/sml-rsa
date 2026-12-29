@@ -170,11 +170,16 @@ struct
   (* RSA primitives                                                   *)
   (* ---------------------------------------------------------------- *)
 
+  (* A decoded key can hold a zero prime or a negative exponent. *)
+  fun modpow (b, x, m) =
+    B.modpow (b, x, m)
+    handle Div => raise RSA "malformed key" | Domain => raise RSA "malformed key"
+
   (* RSAEP / RSAVP1 : c = m^e mod n *)
   fun rsaPublic ({n, e} : pubkey, m) =
     if B.compare (m, zero) = LESS orelse B.compare (m, n) <> LESS
     then raise RSA "message representative out of range"
-    else B.modpow (m, e, n)
+    else modpow (m, e, n)
 
   (* RSADP / RSASP1 via CRT : m = c^d mod n *)
   fun rsaPrivate (k : privkey, c) =
@@ -182,8 +187,8 @@ struct
       val { p, q, dp, dq, qinv, n, ... } = k
       val () = if B.compare (c, zero) = LESS orelse B.compare (c, n) <> LESS
                then raise RSA "ciphertext representative out of range" else ()
-      val m1 = B.modpow (c, dp, p)
-      val m2 = B.modpow (c, dq, q)
+      val m1 = modpow (c, dp, p)
+      val m2 = modpow (c, dq, q)
       val h  = modNN (B.mul (qinv, modNN (B.sub (m1, m2), p)), p)
     in B.add (m2, B.mul (q, h)) end
 
@@ -417,12 +422,22 @@ struct
            else search (B.add (p, two))
         end
 
-      val p0 = search (candidate ())
-      (* If both draws lead to the same prime, step on from it: drawing again
-         would never end when [randomBytes] returns the same bytes each call. *)
-      val q0 =
-        let val q = search (candidate ())
-        in if B.compare (q, p0) = EQUAL then search (B.add (p0, two)) else q end
+      val c0 = candidate ()
+      val p0 = search c0
+      (* Draw again while both draws lead to the same prime, but not forever:
+         [randomBytes] may return the same bytes on every call. Stepping on from
+         p0 instead would give a key with p and q so close together that n is
+         easy to factor. *)
+      fun distinct 0 = raise RSA "generate: randomBytes keeps returning the same bytes"
+        | distinct k =
+            let val c = candidate ()
+            in
+              if B.compare (c, c0) = EQUAL then distinct (k - 1)
+              else
+                let val q = search c
+                in if B.compare (q, p0) = EQUAL then distinct (k - 1) else q end
+            end
+      val q0 = distinct 16
       val (p, q) = if B.compare (p0, q0) = LESS then (q0, p0) else (p0, q0)
 
       val n   = B.mul (p, q)
