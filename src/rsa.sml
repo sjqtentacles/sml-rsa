@@ -92,12 +92,16 @@ struct
         else loop (i + 1, B.add (B.mul (acc, b256), B.fromInt (ordOf (s, i))))
     in loop (0, zero) end
 
-  (* bit length of n >= 0 *)
+  (* bit length of n >= 0.  Floored halving of a negative number stops at -1,
+     never at 0, so a negative argument has to be refused up front. *)
   fun bitLength n =
     let fun loop (x, acc) =
           if B.compare (x, zero) = EQUAL then acc
           else loop (#1 (B.divMod (x, two)), acc + 1)
-    in loop (n, 0) end
+    in
+      if B.compare (n, zero) = LESS then raise RSA "negative modulus"
+      else loop (n, 0)
+    end
 
   fun modulusBytesN n = (bitLength n + 7) div 8
   fun modulusBytes (pub : pubkey) = modulusBytesN (#n pub)
@@ -336,11 +340,14 @@ struct
   (* EME-PKCS1-v1_5 encryption (RFC 8017 sec. 7.2)                    *)
   (* ---------------------------------------------------------------- *)
 
-  (* collect exactly [need] nonzero bytes from randomBytes *)
+  (* collect exactly [need] nonzero bytes from randomBytes; [bad] counts the
+     consecutive chunks without a single nonzero byte, so that a source stuck
+     at zero is reported instead of being polled forever *)
   fun nonZeroPad (randomBytes, need) =
     let
-      fun go (acc, n) =
+      fun go (acc, n, bad) =
         if n = 0 then String.implode (List.rev acc)
+        else if bad >= 16 then raise RSA "randomBytes produced no usable padding"
         else
           let
             val chunk = randomBytes n
@@ -351,8 +358,8 @@ struct
                   else if c = Char.chr 0 then take (cs, acc, n)
                   else take (cs, c :: acc, n - 1)
             val (acc', n') = take (String.explode chunk, acc, n)
-          in go (acc', n') end
-    in go ([], need) end
+          in go (acc', n', if n' = n then bad + 1 else 0) end
+    in go ([], need, 0) end
 
   fun encrypt { pub : pubkey, msg, randomBytes } =
     let
@@ -403,21 +410,19 @@ struct
           val c0  = B.add (top, modNN (x, pow2 (pbits - 2)))
         in if isEven c0 then B.add (c0, one) else c0 end
 
-      (* search upward for a prime p with gcd(e, p-1) = 1 *)
-      fun primeCoprime () =
-        let
-          fun search c =
-            let val p = nextPrime c
-            in if B.compare (B.gcd (e, B.sub (p, one)), one) = EQUAL then p
-               else search (B.add (p, two))
-            end
-        in search (candidate ()) end
+      (* search upward from odd c for a prime p with gcd(e, p-1) = 1 *)
+      fun search c =
+        let val p = nextPrime c
+        in if B.compare (B.gcd (e, B.sub (p, one)), one) = EQUAL then p
+           else search (B.add (p, two))
+        end
 
-      val p0 = primeCoprime ()
-      fun distinctQ () =
-        let val q = primeCoprime ()
-        in if B.compare (q, p0) = EQUAL then distinctQ () else q end
-      val q0 = distinctQ ()
+      val p0 = search (candidate ())
+      (* If both draws lead to the same prime, step on from it: drawing again
+         would never end when [randomBytes] returns the same bytes each call. *)
+      val q0 =
+        let val q = search (candidate ())
+        in if B.compare (q, p0) = EQUAL then search (B.add (p0, two)) else q end
       val (p, q) = if B.compare (p0, q0) = LESS then (q0, p0) else (p0, q0)
 
       val n   = B.mul (p, q)
@@ -441,9 +446,14 @@ struct
   fun encodePublicDer ({ n, e } : pubkey) =
     Asn1.encode (Asn1.Seq [ Asn1.Int n, Asn1.Int e ])
 
+  (* DER INTEGERs are signed; a modulus must be positive. *)
+  fun checkModulus n =
+    if B.compare (n, zero) = GREATER then ()
+    else raise RSA "modulus must be positive"
+
   fun decodePublicDer s =
     case Asn1.decode s of
-      Asn1.Seq [ Asn1.Int n, Asn1.Int e ] => { n = n, e = e }
+      Asn1.Seq [ Asn1.Int n, Asn1.Int e ] => (checkModulus n; { n = n, e = e })
     | _ => raise RSA "bad RSAPublicKey"
 
   fun encodePrivateDer (k : privkey) =
@@ -456,7 +466,8 @@ struct
     case Asn1.decode s of
       Asn1.Seq [ Asn1.Int _, Asn1.Int n, Asn1.Int e, Asn1.Int d
                , Asn1.Int p, Asn1.Int q, Asn1.Int dp, Asn1.Int dq, Asn1.Int qinv ] =>
-        { n = n, e = e, d = d, p = p, q = q, dp = dp, dq = dq, qinv = qinv }
+        ( checkModulus n
+        ; { n = n, e = e, d = d, p = p, q = q, dp = dp, dq = dq, qinv = qinv } )
     | _ => raise RSA "bad RSAPrivateKey"
 
   fun encodeSpkiDer (pub : pubkey) =

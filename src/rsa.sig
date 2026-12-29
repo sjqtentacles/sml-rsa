@@ -75,7 +75,8 @@ sig
   (* ---- RSAES-PKCS1-v1_5 encryption (RFC 8017 sec. 7.2) ----
 
      [encrypt] pads as 0x00 02 PS 00 || msg with [PS] nonzero padding drawn from
-     [randomBytes]; [msg] must be at most k-11 bytes.  [decrypt] removes the
+     [randomBytes]; [msg] must be at most k-11 bytes.  [encrypt] raises [RSA]
+     if [randomBytes] keeps returning only zero bytes.  [decrypt] removes the
      padding (raising [RSA] on a malformed block). *)
   val encrypt : { pub : pubkey, msg : string, randomBytes : int -> string }
                 -> string
@@ -109,7 +110,8 @@ sig
        RSAPublicKey  ::= SEQUENCE { modulus, publicExponent }
        RSAPrivateKey ::= SEQUENCE { version, n, e, d, p, q, dP, dQ, qInv }
      SubjectPublicKeyInfo (X.509) and PKCS#8 PrivateKeyInfo wrap those in the
-     standard rsaEncryption (1.2.840.113549.1.1.1) AlgorithmIdentifier. *)
+     standard rsaEncryption (1.2.840.113549.1.1.1) AlgorithmIdentifier.
+     The decoders raise [RSA] when the modulus is not positive. *)
   val encodePublicDer  : pubkey  -> string   (* PKCS#1 RSAPublicKey  *)
   val decodePublicDer  : string  -> pubkey
   val encodePrivateDer : privkey -> string   (* PKCS#1 RSAPrivateKey *)
