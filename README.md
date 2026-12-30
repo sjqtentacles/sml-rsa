@@ -128,7 +128,7 @@ official PKCS#1 v2.1 vector files referenced by RFC 8017 (Example 1.1 of each):
 It also imports a real OpenSSL-generated 1024-bit key in PKCS#8, PKCS#1 and
 SPKI PEM form, performs deterministic key generation with a sign/verify and
 encrypt/decrypt round-trip, and rejects tampered signatures and ciphertexts —
-**30 checks, identical under MLton and Poly/ML**.
+**45 checks, identical under MLton and Poly/ML**.
 
 ## Build
 
